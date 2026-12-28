@@ -1,0 +1,68 @@
+name: Build Caderneta de Campo APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate and extract project ZIP
+        run: |
+          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'Caderneta-de-Campo-Android-Build.zip' -print -quit)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Arquivo Caderneta-de-Campo-Android-Build.zip não encontrado na raiz do repositório."
+            exit 1
+          fi
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+          APP_DIR="$(find extracted -mindepth 2 -maxdepth 5 -name package.json -printf '%h\\n' | head -n 1)"
+          if [ -z "$APP_DIR" ]; then
+            echo "package.json não encontrado dentro do ZIP."
+            exit 1
+          fi
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install dependencies and generate Android project
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: ${{ env.APP_DIR }}/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Caderneta-de-Campo-APK-debug
+          path: ${{ env.APP_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
