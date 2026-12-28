@@ -15,17 +15,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate and extract project ZIP
+      - name: Reconstruct project ZIP
         run: |
-          ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'Caderneta-de-Campo-Android-Build.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Arquivo Caderneta-de-Campo-Android-Build.zip não encontrado na raiz do repositório."
-            exit 1
-          fi
+          mkdir -p source-package
+          cat source-package/part-*.b64 | tr -d '\\n' | base64 -d > Caderneta-de-Campo-Android-Build.zip
+          unzip -t Caderneta-de-Campo-Android-Build.zip
           mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
-          APP_DIR="$(find extracted -mindepth 2 -maxdepth 5 -name package.json -printf '%h\\n' | head -n 1)"
-          if [ -z "$APP_DIR" ]; then
+          unzip -q Caderneta-de-Campo-Android-Build.zip -d extracted
+          APP_DIR="$(find extracted -name package.json -print -quit | xargs dirname)"
+          if [ -z "$APP_DIR" ] || [ ! -f "$APP_DIR/package.json" ]; then
             echo "package.json não encontrado dentro do ZIP."
             exit 1
           fi
